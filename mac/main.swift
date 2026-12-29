@@ -2,9 +2,37 @@
 // --test FILE.js : no window on screen, runs the script in the page, prints what it returns, quits.
 import Cocoa
 import WebKit
+import Darwin
 
 let args = CommandLine.arguments
 let testFile = args.firstIndex(of: "--test").flatMap { args.count > $0 + 1 ? args[$0 + 1] : nil }
+
+// The page's engine can set its clean-up limit far too high while a big game loads, and then let old data pile up (7 GB in half an hour was seen).
+// So: one clean-up when a game has been opened (the page asks, op "gc"), and one whenever the page has grown past the limit.
+func foot_mb(_ pid: Int32) -> Double {
+  var u = rusage_info_v4()
+  let k = withUnsafeMutablePointer(to: &u) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) } }
+  return k == 0 ? Double(u.ri_phys_footprint) / 1e6 : 0
+}
+final class Clean {
+  static var limit = 2400.0, last = Date.distantPast, times = 0
+  static func now(_ w: WKWebView) -> Bool {
+    typealias F = @convention(c) (UnsafeRawPointer) -> Void
+    guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "WKContextGarbageCollectJavaScriptObjects") else { return false }
+    let pool = w.configuration.processPool; last = Date(); times += 1
+    unsafeBitCast(f, to: F.self)(UnsafeRawPointer(Unmanaged.passUnretained(pool).toOpaque())); return true
+  }
+  static func size(_ w: WKWebView) -> Double {
+    let k = "_webProcessIdentifier"
+    return w.responds(to: NSSelectorFromString(k)) ? foot_mb((w.value(forKey: k) as? NSNumber)?.int32Value ?? 0) : 0
+  }
+  static func watch(_ w: WKWebView) {
+    Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak w] _ in
+      guard let w, Date().timeIntervalSince(last) > 60, size(w) > limit, now(w) else { return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 20) { limit = max(2400, size(w) * 1.3) } // a game that is truly this big is not cleaned over and over
+    }
+  }
+}
 
 final class Saves: NSObject, WKScriptMessageHandlerWithReply {
   let dir: URL
@@ -25,11 +53,12 @@ final class Saves: NSObject, WKScriptMessageHandlerWithReply {
       case "list": r(try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { !$0.hasPrefix(".") }.sorted(), nil)
       case "read":
         guard let u = url(b["name"]) else { return r(nil, "bad name") }
-        r((try? String(contentsOf: u, encoding: .utf8)) ?? NSNull(), nil)
+        r((try? Data(contentsOf: u)).map { String(decoding: $0, as: UTF8.self) } ?? NSNull(), nil) // a file cut in the middle of a letter is read too, so that the game can say it is broken
       case "write": // atomic: the old file stays until the new one is whole
         guard let u = url(b["name"]), let t = b["text"] as? String else { return r(nil, "bad name") }
         try t.write(to: u, atomically: true, encoding: .utf8); r(true, nil)
       case "full": NSApp.windows.first?.toggleFullScreen(nil); r(true, nil)
+      case "gc": r(m.webView.map { Clean.now($0) } ?? false, nil)
       case "quit": r(true, nil); DispatchQueue.main.async { NSApp.terminate(nil) }
       default: r(nil, "unknown")
       }
@@ -42,7 +71,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
   func applicationDidFinishLaunching(_ n: Notification) {
     let cfg = WKWebViewConfiguration(), uc = cfg.userContentController
     uc.addScriptMessageHandler(saves, contentWorld: .page, name: "mac")
-    uc.addUserScript(WKUserScript(source: "(()=>{const f=(op,x={})=>window.webkit.messageHandlers.mac.postMessage({op,...x});window.mac={list:()=>f('list'),read:name=>f('read',{name}),write:(name,text)=>f('write',{name,text}),full:()=>f('full'),quit:()=>f('quit')}})()", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    uc.addUserScript(WKUserScript(source: "(()=>{const f=(op,x={})=>window.webkit.messageHandlers.mac.postMessage({op,...x});window.mac={list:()=>f('list'),read:name=>f('read',{name}),write:(name,text)=>f('write',{name,text}),gc:()=>f('gc'),full:()=>f('full'),quit:()=>f('quit')}})()", injectionTime: .atDocumentStart, forMainFrameOnly: true))
     cfg.mediaTypesRequiringUserActionForPlayback = []
     let r = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
     let size = testFile == nil ? r : NSRect(x: 0, y: 0, width: 1440, height: 900)
@@ -51,6 +80,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     win = NSWindow(contentRect: size, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: testFile != nil)
     win.title = "Ebbwall"; win.backgroundColor = .black; win.contentView = web; win.minSize = NSSize(width: 1100, height: 700); win.collectionBehavior = [.fullScreenPrimary]; win.isReleasedWhenClosed = false
     let html = Bundle.main.url(forResource: "ebbwall4", withExtension: "html") ?? URL(fileURLWithPath: "ebbwall4.html")
+    Clean.watch(web)
     var page = html
     if testFile != nil, let i = args.firstIndex(of: "--query"), args.count > i + 1, var c = URLComponents(url: html, resolvingAgainstBaseURL: false) { c.query = args[i + 1]; page = c.url ?? html }
     web.loadFileURL(page, allowingReadAccessTo: html)

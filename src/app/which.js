@@ -2,5 +2,6 @@
 import { Campaign, parts } from '../sim/campaign.js';
 import { Battle } from '../sim/battle.js';
 import { resolve } from '../sim/quick.js';
-parts.Battle=Battle; parts.resolve=resolve;
+parts.Battle = Battle;
+parts.resolve = resolve;
 export { Campaign, parts };

@@ -1,6 +1,6 @@
 # Third-party code
 
-`ebbwall4.html` and the Mac app contain three.js 0.187.
+`ebbwall4.html` and the Mac app contain one outside library, three.js 0.187 (with its add-on `BufferGeometryUtils`).
 
 ```
 The MIT License
@@ -26,3 +26,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ```
+
+Nothing else comes from outside. The game draws its pictures, icons and textures and makes its music and sounds in its own code. It brings no fonts: it uses those of your system.
+
+esbuild 0.28 (MIT license) is only used to build the game and is not part of it.

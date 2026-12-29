@@ -23,7 +23,7 @@ i,em,.it { font-style:italic; }
 .nails::before { content:""; position:absolute; inset:5px; pointer-events:none; --n:radial-gradient(circle at 40% 35%,#ffeab8,#c58f3f 45%,#5a3812 75%,rgba(0,0,0,.4) 85%,transparent 95%); background:var(--n) 0 0/8px 8px no-repeat,var(--n) 100% 0/8px 8px no-repeat,var(--n) 0 100%/8px 8px no-repeat,var(--n) 100% 100%/8px 8px no-repeat; }
 /* a sheet of parchment with a worn edge */
 .sheet { position:relative; isolation:isolate; padding:18px 22px 20px; color:var(--ink); --shade:rgba(58,32,10,.55); --hole:#f0dcb2; }
-.sheet::before { content:""; position:absolute; inset:0; z-index:-1; border-radius:4px; background:radial-gradient(120% 120% at 50% 45%,transparent 60%,rgba(112,66,24,.42)), var(--parch) 0 0/420px 420px; box-shadow:inset 0 0 16px rgba(110,62,20,.6), inset 0 0 3px rgba(70,35,8,.8); filter:url(#rag) drop-shadow(0 6px 11px rgba(14,6,0,.55)); }
+.sheet::before { content:""; position:absolute; inset:0; z-index:-1; border:4px solid transparent; border-image:var(--torn); background:radial-gradient(120% 120% at 50% 45%,transparent 60%,rgba(112,66,24,.42)) padding-box, var(--parch) 0 0/420px 420px padding-box; pointer-events:none; } .sheet.hscroll::before { inset:0; border:0; border-image:none; box-shadow:inset 0 0 16px rgba(110,62,20,.6), inset 0 0 3px rgba(70,35,8,.8); }
 .sheet .dim,.sheet .it { color:var(--ink2); }
 .rule { height:9px; margin:1px 0; background:radial-gradient(circle,currentColor 2.6px,transparent 3px) center/12px 9px no-repeat, linear-gradient(90deg,transparent,currentColor 12%,currentColor calc(50% - 10px),transparent calc(50% - 10px),transparent calc(50% + 10px),currentColor calc(50% + 10px),currentColor 88%,transparent) center/100% 1px no-repeat; opacity:.55; }
 
@@ -79,7 +79,7 @@ i,em,.it { font-style:italic; }
 /* notes, tips, menu */
 .say { } .note { position:absolute; top:78px; left:50%; transform:translateX(-50%); font-size:18px; font-weight:700; padding:9px 22px 11px; pointer-events:none !important; animation:in .2s; max-width:640px; text-align:center; } .note.bad { color:#ffb096; } .war .note { top:112px; } #ui:not(.war):has(.goal:not([hidden])) .note { top:107px; }
 .tipbox { position:absolute; left:16px; top:16px; width:318px; padding:15px 20px 17px; animation:in .35s; } .tipbox.rt { left:auto; right:16px; top:72px; }
-.veil { position:absolute; inset:0; display:grid; place-items:center; background:rgba(14,7,2,.55); } .veil .board { padding:26px 34px 30px; } .veil h1 { font-size:34px; color:var(--gold); text-align:center; } .veil .k.wide { width:310px; }
+.veil { position:absolute; inset:0; display:grid; place-items:center; background:rgba(14,7,2,.55); } .veil.waiting { z-index:9; background:#1a0f06; } .veil .board { padding:26px 34px 30px; } .veil h1 { font-size:34px; color:var(--gold); text-align:center; } .waitbar { width:340px; height:5px; margin-top:14px; border-radius:3px; background:rgba(255,230,170,.2); overflow:hidden; } .waitbar i { display:block; width:40%; height:100%; border-radius:3px; background:linear-gradient(90deg,transparent,#ffd98a,transparent); will-change:transform; animation:waitrun 1.5s linear infinite; } @keyframes waitrun { from { transform:translateX(-110%); } to { transform:translateX(260%); } } .veil .k.wide { width:310px; }
 .set { display:grid; grid-template-columns:190px 250px; gap:11px 14px; align-items:center; }
 .keys { display:grid; grid-template-columns:auto auto; gap:6px 26px; } .keys b { color:#f0cf86; }
 input[type=range] { appearance:none; -webkit-appearance:none; width:204px; height:24px; background:none; cursor:pointer; } input[type=range]::-webkit-slider-runnable-track { height:9px; border:1px solid #8b6229; border-radius:5px; background:linear-gradient(90deg,#c9964a var(--v,50%),#1c1009 var(--v,50%)); } input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:21px; height:21px; margin-top:-7px; border-radius:50%; border:1px solid #4d300f; background:radial-gradient(circle at 38% 32%,#fff0c4,#d9a751 50%,#80551f); box-shadow:0 2px 4px rgba(0,0,0,.5); }
@@ -107,5 +107,4 @@ input[type=range] { appearance:none; -webkit-appearance:none; width:204px; heigh
 @media (max-width:1350px) { .lords { gap:10px; } .lord { width:270px; padding:13px 14px 15px; } }
 </style></head><body>
 <canvas id="stage" tabindex="-1"></canvas><div id="ui"></div>
-<svg width="0" height="0" style="position:absolute"><filter id="rag" x="-3%" y="-3%" width="106%" height="106%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <script>/*GAME*/</script></body></html>

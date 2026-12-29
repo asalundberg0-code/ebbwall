@@ -3,49 +3,323 @@
 // Numbers of one man (40): iA place, yaw · iB size, seed, width, head turn · iC hips and knees; the whole part is the angle, the rest is the tilt of the foot · iD / iE left / right arm: forward, out, elbow, tool
 //   iF lean, twist, nod, drop · iG fall, its way, cloak, turn of what the left hand holds · iT colour 1, bits · iU colour 2, sign · iV hip roll, twist of the left and right upper arm, turn of what the right hand holds
 // bits: 1 2 hide what the left / right hand holds, 4 no cloak, 8 astride, 16..496 the thing carried, 512 / 1024 yours / theirs in a fight, 2048 he draws the string, 4096 townsman, 8192 hands closed
-import * as THREE from 'three'; import { U, DECL, LIGHT, SKY } from './gl.js'; import { signAtlas } from './fx.js'; import { J0 } from './folk_mesh.js';
-const F=v=>v.toFixed(4), clamp=(x,a,b)=>x<a?a:x>b?b:x, mix=(a,b,t)=>a+(b-a)*t, ss=(a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); }, S=256, LAYERS=12;
+import * as THREE from 'three';
+import { U, DECL, LIGHT, SKY } from './gl.js';
+import { signAtlas } from './fx.js';
+import { J0 } from './folk_mesh.js';
+import { REEL } from './reel.js';
+const F = (v) => v.toFixed(4),
+  clamp = (x, a, b) => (x < a ? a : x > b ? b : x),
+  mix = (a, b, t) => a + (b - a) * t,
+  ss = (a, b, x) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  },
+  S = 256,
+  LAYERS = 12;
 // ---- pictures
-const hash=(x,y,s)=>{ let h=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(s,2147483647-s*97); h=Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967296; };
-const vn=(x,y,px,py,s)=>{ const X=Math.floor(x),Y=Math.floor(y); let u=x-X,v=y-Y; u=u*u*(3-2*u); v=v*v*(3-2*v); const a=((X%px)+px)%px,b=(a+1)%px,c=((Y%py)+py)%py,d=(c+1)%py; return mix(mix(hash(a,c,s),hash(b,c,s),u),mix(hash(a,d,s),hash(b,d,s),u),v); };
-const fb=(x,y,fx,fy,s,o=3)=>{ let v=0,a=.5,t=0; for (let i=0;i<o;i++) { v+=a*vn(x*fx,y*fy,fx,fy,s+i*7); t+=a; a*=.5; fx*=2; fy*=2; } return v/t; };
-const ridge=v=>1-Math.abs(v*2-1), G=(x,s)=>Math.exp(-x*x/(s*s));
+const hash = (x, y, s) => {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 2147483647 - s * 97);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+const vn = (x, y, px, py, s) => {
+  const X = Math.floor(x),
+    Y = Math.floor(y);
+  let u = x - X,
+    v = y - Y;
+  u = u * u * (3 - 2 * u);
+  v = v * v * (3 - 2 * v);
+  const a = ((X % px) + px) % px,
+    b = (a + 1) % px,
+    c = ((Y % py) + py) % py,
+    d = (c + 1) % py;
+  return mix(mix(hash(a, c, s), hash(b, c, s), u), mix(hash(a, d, s), hash(b, d, s), u), v);
+};
+const fb = (x, y, fx, fy, s, o = 3) => {
+  let v = 0,
+    a = 0.5,
+    t = 0;
+  for (let i = 0; i < o; i++) {
+    v += a * vn(x * fx, y * fy, fx, fy, s + i * 7);
+    t += a;
+    a *= 0.5;
+    fx *= 2;
+    fy *= 2;
+  }
+  return v / t;
+};
+const ridge = (v) => 1 - Math.abs(v * 2 - 1),
+  G = (x, s) => Math.exp((-x * x) / (s * s));
 // height, brightness, fourth channel for a spot x, y of 0..1; k = how steep
-const CLOTHS=[
-  { k:2.2, f:(x,y)=>{ const a=Math.sin((x*64+y*64)*6.2832)*.5+.5,n=fb(x,y,24,24,3,3); return [a*.35+n*.8,.80+.34*fb(x,y,5,5,11,3)+.10*(a-.5),n]; } },                                                                   // 0 wool
-  { k:5.5, f:(x,y)=>{ const w=.16*(fb(x,y,3,2,21,2)-.5),n=x+w+.05*Math.sin(y*6.2832); let h=.62*Math.pow(ridge(vn(n*7,y*1.0,7,1,22)),1.3)+.38*Math.pow(ridge(vn(n*13+.3,y*2,13,2,23)),1.4); return [h,.58+.55*h,h]; } }, // 1 hanging folds
-  { k:4.2, f:(x,y)=>{ const w=fb(x,y,3,3,31,2)-.5,h=.6*Math.pow(ridge(vn(x*2+w,y*7+w*2.2+Math.sin(x*6.2832)*.55,2,7,32)),1.5)+.4*Math.pow(ridge(vn(x*4+.4,y*11+w*3,4,11,33)),1.6); return [h,.62+.50*h,h]; } },          // 2 crumpled
-  { k:5.0, f:(x,y)=>{ let h=0; const X=x*20,Y=y*20; for (const [o,p] of [[0,0],[.5,.5]]) { const u=X+o-Math.floor(X+o)-.5,v=Y+p-Math.floor(Y+p)-.5,r=Math.hypot(u,v*1.15); h=Math.max(h,G(r-.40,.12)*(.72+.28*(o?Math.sign(v)*v*2:1-Math.abs(v)))); } return [h,.22+.95*h,h]; } }, // 3 mail
-  { k:2.6, f:(x,y)=>{ let a=9,b=9; const X=x*26,Y=y*26,i0=Math.floor(X),j0=Math.floor(Y); for (let i=-1;i<2;i++) for (let j=-1;j<2;j++) { const p=(i0+i+26)%26,q=(j0+j+26)%26,d=Math.hypot(i0+i+hash(p,q,41)-X,j0+j+hash(p,q,42)-Y); if (d<a) { b=a; a=d; } else if (d<b) b=d; } const cr=ridge(fb(x,y,3,3,43,3)); return [Math.min(1,(b-a)*2.2)*.5+.4*(1-Math.pow(cr,12)),.72+.32*fb(x,y,6,6,44,3)+.12*Math.min(1,(b-a)*2)-.18*Math.pow(cr,14),Math.pow(cr,10)]; } }, // 4 leather
-  { k:1.1, f:(x,y)=>{ const d=fb(x,y,7,7,51,2),s=Math.pow(vn(x*3+y*2,y*90+x*31,3,90,52),8)*.5+Math.pow(vn(x*80+y*17,y*4,80,4,53),9)*.4; return [d*1.1-s*.4,.78+.34*fb(x,y,6,6,54,4)+s*.5,fb(x,y,9,9,55,4)]; } },          // 5 steel
-  { k:3.0, f:(x,y)=>{ const w=.03*Math.sin(y*6.2832*2+x*20),h=.55*vn((x+w)*44,y*2,44,2,61)+.45*vn((x+w)*90,y*3,90,3,62); return [h,.50+.80*h,h]; } },                                                                      // 6 hair
-  { k:4.0, f:(x,y)=>{ const w=fb(x,y,5,5,71,2)-.5,h=.6*vn((x+w*.09)*30,y*6+w*2,30,6,72)+.4*vn((x+w*.05)*60,y*13,60,13,73); return [h,.42+.95*h,h]; } } ];                                                                   // 7 fur
+const CLOTHS = [
+  {
+    k: 2.2,
+    f: (x, y) => {
+      const a = Math.sin((x * 64 + y * 64) * 6.2832) * 0.5 + 0.5,
+        n = fb(x, y, 24, 24, 3, 3);
+      return [a * 0.35 + n * 0.8, 0.8 + 0.34 * fb(x, y, 5, 5, 11, 3) + 0.1 * (a - 0.5), n];
+    },
+  }, // 0 wool
+  {
+    k: 5.5,
+    f: (x, y) => {
+      const w = 0.16 * (fb(x, y, 3, 2, 21, 2) - 0.5),
+        n = x + w + 0.05 * Math.sin(y * 6.2832);
+      let h = 0.62 * Math.pow(ridge(vn(n * 7, y * 1.0, 7, 1, 22)), 1.3) + 0.38 * Math.pow(ridge(vn(n * 13 + 0.3, y * 2, 13, 2, 23)), 1.4);
+      return [h, 0.58 + 0.55 * h, h];
+    },
+  }, // 1 hanging folds
+  {
+    k: 4.2,
+    f: (x, y) => {
+      const w = fb(x, y, 3, 3, 31, 2) - 0.5,
+        h =
+          0.6 * Math.pow(ridge(vn(x * 2 + w, y * 7 + w * 2.2 + Math.sin(x * 6.2832) * 0.55, 2, 7, 32)), 1.5) +
+          0.4 * Math.pow(ridge(vn(x * 4 + 0.4, y * 11 + w * 3, 4, 11, 33)), 1.6);
+      return [h, 0.62 + 0.5 * h, h];
+    },
+  }, // 2 crumpled
+  {
+    k: 5.0,
+    f: (x, y) => {
+      let h = 0;
+      const X = x * 20,
+        Y = y * 20;
+      for (const [o, p] of [
+        [0, 0],
+        [0.5, 0.5],
+      ]) {
+        const u = X + o - Math.floor(X + o) - 0.5,
+          v = Y + p - Math.floor(Y + p) - 0.5,
+          r = Math.hypot(u, v * 1.15);
+        h = Math.max(h, G(r - 0.4, 0.12) * (0.72 + 0.28 * (o ? Math.sign(v) * v * 2 : 1 - Math.abs(v))));
+      }
+      return [h, 0.22 + 0.95 * h, h];
+    },
+  }, // 3 mail
+  {
+    k: 2.6,
+    f: (x, y) => {
+      let a = 9,
+        b = 9;
+      const X = x * 26,
+        Y = y * 26,
+        i0 = Math.floor(X),
+        j0 = Math.floor(Y);
+      for (let i = -1; i < 2; i++)
+        for (let j = -1; j < 2; j++) {
+          const p = (i0 + i + 26) % 26,
+            q = (j0 + j + 26) % 26,
+            d = Math.hypot(i0 + i + hash(p, q, 41) - X, j0 + j + hash(p, q, 42) - Y);
+          if (d < a) {
+            b = a;
+            a = d;
+          } else if (d < b) b = d;
+        }
+      const cr = ridge(fb(x, y, 3, 3, 43, 3));
+      return [
+        Math.min(1, (b - a) * 2.2) * 0.5 + 0.4 * (1 - Math.pow(cr, 12)),
+        0.72 + 0.32 * fb(x, y, 6, 6, 44, 3) + 0.12 * Math.min(1, (b - a) * 2) - 0.18 * Math.pow(cr, 14),
+        Math.pow(cr, 10),
+      ];
+    },
+  }, // 4 leather
+  {
+    k: 1.1,
+    f: (x, y) => {
+      const d = fb(x, y, 7, 7, 51, 2),
+        s = Math.pow(vn(x * 3 + y * 2, y * 90 + x * 31, 3, 90, 52), 8) * 0.5 + Math.pow(vn(x * 80 + y * 17, y * 4, 80, 4, 53), 9) * 0.4;
+      return [d * 1.1 - s * 0.4, 0.78 + 0.34 * fb(x, y, 6, 6, 54, 4) + s * 0.5, fb(x, y, 9, 9, 55, 4)];
+    },
+  }, // 5 steel
+  {
+    k: 3.0,
+    f: (x, y) => {
+      const w = 0.03 * Math.sin(y * 6.2832 * 2 + x * 20),
+        h = 0.55 * vn((x + w) * 44, y * 2, 44, 2, 61) + 0.45 * vn((x + w) * 90, y * 3, 90, 3, 62);
+      return [h, 0.5 + 0.8 * h, h];
+    },
+  }, // 6 hair
+  {
+    k: 4.0,
+    f: (x, y) => {
+      const w = fb(x, y, 5, 5, 71, 2) - 0.5,
+        h = 0.6 * vn((x + w * 0.09) * 30, y * 6 + w * 2, 30, 6, 72) + 0.4 * vn((x + w * 0.05) * 60, y * 13, 60, 13, 73);
+      return [h, 0.42 + 0.95 * h, h];
+    },
+  },
+]; // 7 fur
 // the three pictures of a face lie flat over its front: x in body measure, h from chin to crown. 8: creases, red, brows, lips · 9: white of the eye, iris, lids, wrinkles · 10: beard shadow, freckles, warm shade, -
-const almond=(x,h,cx,w,hh)=>{ const u=(x-cx)/w; return Math.abs(u)>=1?-1:hh*Math.pow(1-u*u,.75)-Math.abs(h-.496-.010*u*Math.sign(cx)); };
-const face=(l,X,Y)=>{ const x=(X-.5)*.090, h=(Y-.0454)*1.1, a=Math.abs(x), n=fb(X,Y,12,12,81,3), P=(c,s)=>G(a-c,s);
-  if (l===8) { let cr=1; cr-=.42*P(.0062,.0016)*G(h-.308,.008); cr-=.16*P(.0052+(.36-h)*.02,.0016)*G(h-.34,.03); cr-=.62*G(h-.190+.30*x*x/.0004*.012,.0052)*ss(.0125,.0100,a); cr-=.20*P(.0112+(.30-h)*.045,.0014)*ss(.17,.22,h)*ss(.33,.27,h); cr-=.16*G(h-.135,.012)*G(x,.006); cr-=.22*P(.0148,.0070)*G(h-.545,.016); cr-=.10*P(.0095,.003)*G(h-.50,.03); cr-=.10*(n-.5);
-    const red=.62*P(.021,.0095)*G(h-.36,.080)+.28*G(x,.006)*G(h-.345,.030)+.25*G(h-.10,.05)*G(x,.012)+.2*G(h-.75,.12)+.25*(n-.5), up=ss(.0118,.0088,a)*G(h-.207-.006*G(a-.003,.002),.013), lo=ss(.0105,.0075,a)*G(h-.170,.014), lip=Math.min(1,(up+lo)*1.15); const bx=(a-.0148)/.0105, br=Math.abs(bx)<1.1?ss(1.08,.75,Math.abs(bx))*G(h-.578+.018*bx*bx-.012*bx,.0125*(1.1-.35*bx))*(.72+.5*vn(X*150,Y*60+X*90,150,60,82)):0; return [cr,clamp(red,0,1),clamp(br*1.25,0,1),lip]; }
-  if (l===9) { const s=x<0?-1:1, m=almond(x,h,s*.0152,.0066,.030), d=Math.hypot(x-s*.0152,(h-.498)*.1085); const lid=Math.max(G(m,.0050)*(h>.49?1:.35)*ss(.0085,.0060,Math.abs(a-.0152)),0), wr=Math.max(.8*P(.0235,.003)*G(((h-.49)*40-Math.round((h-.49)*40))/1.,.22)*G(h-.49,.035), .55*ss(.62,.66,h)*ss(.80,.74,h)*ss(.024,.012,a)*G((h*26-Math.floor(h*26)-.5),.16), .8*P(.0118+(.30-h)*.05,.0013)*ss(.12,.2,h)*ss(.34,.28,h), .5*P(.0150,.007)*G(h-.440,.008)); return [m>0?ss(0,.006,m):0,m>0?ss(.0031,.0026,d)*ss(0,.004,m):0,clamp(lid,0,1),clamp(wr,0,1)]; }
-  const edge=a<.008?.15:.15+.30*ss(.008,.030,a), be=ss(edge+.04,edge-.05,h)*(1-.75*ss(.0105,.0085,a)*G(h-.188,.028))+.75*G(h-.248,.016)*ss(.0135,.0095,a); return [clamp(be,0,1)*(.6+.8*vn(X*180,Y*180,180,180,83)),Math.pow(vn(X*70,Y*70,70,70,84),6)*P(.012,.014)*G(h-.38,.09),n,0]; };
-let tex=null;
-export function fabric() { if (tex) return tex; const d=new Uint8Array(S*S*4*LAYERS).fill(128); for (let i=0;i<S*S;i++) { const o=8*S*S*4+i*4; d[o]=255; d[o+1]=d[o+2]=d[o+3]=0; d.fill(0,o+S*S*4,o+S*S*4+4); d.fill(0,o+S*S*8,o+S*S*8+4); }
-  const t=tex=new THREE.DataArrayTexture(d,S,S,LAYERS); t.format=THREE.RGBAFormat; t.type=THREE.UnsignedByteType; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=4; t.needsUpdate=true;
-  const go=(function*() { const A=new Float32Array(S*S*3); for (let l=0;l<CLOTHS.length;l++) { const { f,k }=CLOTHS[l]; for (let y=0;y<S;y++) { for (let x=0;x<S;x++) { const r=f((x+.5)/S,(y+.5)/S),i=(y*S+x)*3; A[i]=r[0]; A[i+1]=r[1]; A[i+2]=r[2]; } if (y%8===7) yield; } for (let y=0;y<S;y++) { for (let x=0;x<S;x++) { const h=(X,Y)=>A[(((Y+S)%S)*S+(X+S)%S)*3], o=(l*S*S+y*S+x)*4, nx=(h(x-1,y)-h(x+1,y))*k, ny=(h(x,y-1)-h(x,y+1))*k, q=1/Math.hypot(nx,ny,1); d[o]=127.5+127*nx*q; d[o+1]=127.5+127*ny*q; d[o+2]=clamp(A[(y*S+x)*3+1]*128,0,255); d[o+3]=clamp(A[(y*S+x)*3+2]*255,0,255); } if (y%32===31) yield; } }
-    for (let l=8;l<11;l++) for (let y=0;y<S;y++) { for (let x=0;x<S;x++) { const r=face(l,(x+.5)/S,(y+.5)/S),o=(l*S*S+y*S+x)*4; for (let k=0;k<4;k++) d[o+k]=clamp(r[k],0,1)*255; } if (y%8===7) yield; } })();
-  let on=true; t.fine=ms=>{ const t0=performance.now(); while (on&&performance.now()-t0<ms) if (go.next().done) { on=false; t.needsUpdate=true; } return on; }; const run=()=>{ if (on&&t.fine(5)) setTimeout(run,24); }; setTimeout(run,60); return t; }
+const almond = (x, h, cx, w, hh) => {
+  const u = (x - cx) / w;
+  return Math.abs(u) >= 1 ? -1 : hh * Math.pow(1 - u * u, 0.75) - Math.abs(h - 0.496 - 0.01 * u * Math.sign(cx));
+};
+const face = (l, X, Y) => {
+  const x = (X - 0.5) * 0.09,
+    h = (Y - 0.0454) * 1.1,
+    a = Math.abs(x),
+    n = fb(X, Y, 12, 12, 81, 3),
+    P = (c, s) => G(a - c, s);
+  if (l === 8) {
+    let cr = 1;
+    cr -= 0.42 * P(0.0062, 0.0016) * G(h - 0.308, 0.008);
+    cr -= 0.16 * P(0.0052 + (0.36 - h) * 0.02, 0.0016) * G(h - 0.34, 0.03);
+    cr -= 0.62 * G(h - 0.19 + ((0.3 * x * x) / 0.0004) * 0.012, 0.0052) * ss(0.0125, 0.01, a);
+    cr -= 0.2 * P(0.0112 + (0.3 - h) * 0.045, 0.0014) * ss(0.17, 0.22, h) * ss(0.33, 0.27, h);
+    cr -= 0.16 * G(h - 0.135, 0.012) * G(x, 0.006);
+    cr -= 0.22 * P(0.0148, 0.007) * G(h - 0.545, 0.016);
+    cr -= 0.1 * P(0.0095, 0.003) * G(h - 0.5, 0.03);
+    cr -= 0.1 * (n - 0.5);
+    const red =
+        0.62 * P(0.021, 0.0095) * G(h - 0.36, 0.08) +
+        0.28 * G(x, 0.006) * G(h - 0.345, 0.03) +
+        0.25 * G(h - 0.1, 0.05) * G(x, 0.012) +
+        0.2 * G(h - 0.75, 0.12) +
+        0.25 * (n - 0.5),
+      up = ss(0.0118, 0.0088, a) * G(h - 0.207 - 0.006 * G(a - 0.003, 0.002), 0.013),
+      lo = ss(0.0105, 0.0075, a) * G(h - 0.17, 0.014),
+      lip = Math.min(1, (up + lo) * 1.15);
+    const bx = (a - 0.0148) / 0.0105,
+      br =
+        Math.abs(bx) < 1.1
+          ? ss(1.08, 0.75, Math.abs(bx)) *
+            G(h - 0.578 + 0.018 * bx * bx - 0.012 * bx, 0.0125 * (1.1 - 0.35 * bx)) *
+            (0.72 + 0.5 * vn(X * 150, Y * 60 + X * 90, 150, 60, 82))
+          : 0;
+    return [cr, clamp(red, 0, 1), clamp(br * 1.25, 0, 1), lip];
+  }
+  if (l === 9) {
+    const s = x < 0 ? -1 : 1,
+      m = almond(x, h, s * 0.0152, 0.0066, 0.03),
+      d = Math.hypot(x - s * 0.0152, (h - 0.498) * 0.1085);
+    const lid = Math.max(G(m, 0.005) * (h > 0.49 ? 1 : 0.35) * ss(0.0085, 0.006, Math.abs(a - 0.0152)), 0),
+      wr = Math.max(
+        0.8 * P(0.0235, 0.003) * G(((h - 0.49) * 40 - Math.round((h - 0.49) * 40)) / 1, 0.22) * G(h - 0.49, 0.035),
+        0.55 * ss(0.62, 0.66, h) * ss(0.8, 0.74, h) * ss(0.024, 0.012, a) * G(h * 26 - Math.floor(h * 26) - 0.5, 0.16),
+        0.8 * P(0.0118 + (0.3 - h) * 0.05, 0.0013) * ss(0.12, 0.2, h) * ss(0.34, 0.28, h),
+        0.5 * P(0.015, 0.007) * G(h - 0.44, 0.008),
+      );
+    return [m > 0 ? ss(0, 0.006, m) : 0, m > 0 ? ss(0.0031, 0.0026, d) * ss(0, 0.004, m) : 0, clamp(lid, 0, 1), clamp(wr, 0, 1)];
+  }
+  const edge = a < 0.008 ? 0.15 : 0.15 + 0.3 * ss(0.008, 0.03, a),
+    be =
+      ss(edge + 0.04, edge - 0.05, h) * (1 - 0.75 * ss(0.0105, 0.0085, a) * G(h - 0.188, 0.028)) + 0.75 * G(h - 0.248, 0.016) * ss(0.0135, 0.0095, a);
+  return [
+    clamp(be, 0, 1) * (0.6 + 0.8 * vn(X * 180, Y * 180, 180, 180, 83)),
+    Math.pow(vn(X * 70, Y * 70, 70, 70, 84), 6) * P(0.012, 0.014) * G(h - 0.38, 0.09),
+    n,
+    0,
+  ];
+};
+let tex = null;
+export function fabric() {
+  if (tex) return tex;
+  const d = new Uint8Array(S * S * 4 * LAYERS).fill(128);
+  for (let i = 0; i < S * S; i++) {
+    const o = 8 * S * S * 4 + i * 4;
+    d[o] = 255;
+    d[o + 1] = d[o + 2] = d[o + 3] = 0;
+    d.fill(0, o + S * S * 4, o + S * S * 4 + 4);
+    d.fill(0, o + S * S * 8, o + S * S * 8 + 4);
+  }
+  const t = (tex = new THREE.DataArrayTexture(d, S, S, LAYERS));
+  t.format = THREE.RGBAFormat;
+  t.type = THREE.UnsignedByteType;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  const go = (function* () {
+    const A = new Float32Array(S * S * 3);
+    for (let l = 0; l < CLOTHS.length; l++) {
+      const { f, k } = CLOTHS[l];
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const r = f((x + 0.5) / S, (y + 0.5) / S),
+            i = (y * S + x) * 3;
+          A[i] = r[0];
+          A[i + 1] = r[1];
+          A[i + 2] = r[2];
+        }
+        if (y % 8 === 7) yield;
+      }
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const h = (X, Y) => A[(((Y + S) % S) * S + ((X + S) % S)) * 3],
+            o = (l * S * S + y * S + x) * 4,
+            nx = (h(x - 1, y) - h(x + 1, y)) * k,
+            ny = (h(x, y - 1) - h(x, y + 1)) * k,
+            q = 1 / Math.hypot(nx, ny, 1);
+          d[o] = 127.5 + 127 * nx * q;
+          d[o + 1] = 127.5 + 127 * ny * q;
+          d[o + 2] = clamp(A[(y * S + x) * 3 + 1] * 128, 0, 255);
+          d[o + 3] = clamp(A[(y * S + x) * 3 + 2] * 255, 0, 255);
+        }
+        if (y % 32 === 31) yield;
+      }
+    }
+    for (let l = 8; l < 11; l++)
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const r = face(l, (x + 0.5) / S, (y + 0.5) / S),
+            o = (l * S * S + y * S + x) * 4;
+          for (let k = 0; k < 4; k++) d[o + k] = clamp(r[k], 0, 1) * 255;
+        }
+        if (y % 8 === 7) yield;
+      }
+  })();
+  let on = true;
+  t.fine = (ms) => {
+    const t0 = performance.now();
+    while (on && performance.now() - t0 < ms)
+      if (go.next().done) {
+        on = false;
+        t.needsUpdate = true;
+      }
+    return on;
+  };
+  const run = () => {
+    if (on && t.fine(5)) setTimeout(run, 24);
+  };
+  setTimeout(run, 60);
+  return t;
+}
 
 // ---- the bending
-const turn=`void rx(inout vec3 p,inout vec3 n,vec3 o,float a){ float c=cos(a),s=sin(a); p-=o; p.yz=vec2(c*p.y-s*p.z,s*p.y+c*p.z); n.yz=vec2(c*n.y-s*n.z,s*n.y+c*n.z); p+=o; }
+const turn = `void rx(inout vec3 p,inout vec3 n,vec3 o,float a){ float c=cos(a),s=sin(a); p-=o; p.yz=vec2(c*p.y-s*p.z,s*p.y+c*p.z); n.yz=vec2(c*n.y-s*n.z,s*n.y+c*n.z); p+=o; }
 void rz(inout vec3 p,inout vec3 n,vec3 o,float a){ float c=cos(a),s=sin(a); p-=o; p.xy=vec2(c*p.x-s*p.y,s*p.x+c*p.y); n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y); p+=o; }
 void ry(inout vec3 p,inout vec3 n,vec3 o,float a){ float c=cos(a),s=sin(a); p-=o; p.xz=vec2(c*p.x+s*p.z,-s*p.x+c*p.z); n.xz=vec2(c*n.x+s*n.z,-s*n.x+c*n.z); p+=o; }`;
-const VS=`${DECL}
-in vec4 cm,aux,wt,iA,iB,iC,iD,iE,iF,iG,iT,iU,iV; out vec3 vW,vN,vC,vK; out vec4 vH; out vec2 vUv; flat out vec4 vF; flat out vec3 vG;
+// a man of a crowd: his joints come from the reel (man_reel.js has the rows), the rest from the eight fours of reel.js. A blow bends him the way hurt() in folk_move.js does
+const FETCH = `void fetch(){ int L=int(aux.x+.5); float ph=mix(aM.y,aM.z,uMix); vec3 at=mix(aP0.xyz,aP1.xyz,uMix); float D=distance(at,uEyeT.xyz),gf=smoothstep(5.,19.,D),big=bigger(at); at.y+=aN.w*big; bool town=(int(aT.w+.5)&4096)!=0;
+  vec4 X=take(1.),V=take(6.),G0=take(5.); int f=int(reelBits(aM.x+5.,ph)+.5);
+  iA=vec4(at,mix(aP0.w,aP1.w,uMix)); iB=vec4(aS.x*big*(1.+.06*gf),aS.y,aS.z*(1.+(town?.17:.13)*gf),X.z); iF=take(4.); iG=vec4(G0.x,aS.w,X.w,G0.y); iV=vec4(V.xyz,G0.z); iC=vec4(0.); iD=vec4(0.); iE=vec4(0.);
+  if(L==0||L==4||L==5||L==13) iC=take(0.); if(L==2||L==10) iD=take(2.); if(L==3||L==11||L==10) iE=take(3.);
+  float h=mix(aV.x,aV.y,uMix); if(h>.01){ float c=cos(aV.z),s=sin(aV.z); iF.xyz+=h*vec3(.42*c,.45*s,.3*c); iC+=h*vec4(c<0.?.3:-.1,-.28,.35,.3); iG.z+=.5*h; if(aV.w>.5){ iD.xz+=h*vec2(.38,.45); iG.w-=.45*h; } else { iD.xy+=h*vec2(.7,.5); iE.y+=.3*h; } }
+  iC=floor(iC*2048.)+.5+clamp(X.xyxy*.25,-.48,.48); iT=vec4(aT.rgb,aT.w+float((f&15)+((f&16)!=0?2048:0)+((f&32)!=0?8192:0))+floor(gf*15.+.5)*32768.); iU=aU; }`;
+const VS = `${DECL}
+#ifdef REEL
+${REEL}
+in vec4 cm,aux,wt; vec4 iA,iB,iC,iD,iE,iF,iG,iT,iU,iV;
+#else
+in vec4 cm,aux,wt,iA,iB,iC,iD,iE,iF,iG,iT,iU,iV;
+#endif
+out vec3 vW,vN,vC,vK; out vec4 vH; out vec2 vUv; flat out vec4 vF; flat out vec3 vG;
 ${turn}
 const float SX=${F(J0.sx)},SH=${F(J0.sh)},EX=${F(J0.ex)},EL=${F(J0.el)},GX=${F(J0.gx)},GY=${F(J0.gy)},GZ=${F(J0.gz)},HX=${F(J0.hx)},HP=${F(J0.hip)},KN=${F(J0.knee)},AN=${F(J0.ankle)};
 // an arm from its rest: elbow, turn of the upper arm, forward, out. e, w: how far this corner follows the elbow and the shoulder
 void arm(inout vec3 p,inout vec3 n,float s,vec4 a,float tw,float e,float w){ vec3 sh=vec3(s*SX,SH,0.),el=vec3(s*EX,EL,-.002); rx(p,n,el,-a.z*e); ry(p,n,vec3(s*(SX+EX)*.5,0.,-.001),tw*w*smoothstep(SH,EL,p.y)); rx(p,n,sh,-a.x*w); rz(p,n,sh,s*a.y*w); }
-void main(){ vec3 p=position,n=normal; int L=int(aux.x+.5),R=int(aux.y+.5),O=int(aux.z+.5),I0=int(iT.w+.5),FL=I0&15,I=(I0>>4)&31; float sd=iB.y,v1=fract(sd*7.31),v2=fract(sd*13.7),v3=fract(sd*5.17); bool folk=(I0&4096)!=0; float old=(I0&16384)!=0?0.:folk?smoothstep(.76,.90,fract(sd*29.7)):.35*smoothstep(.80,.95,fract(sd*29.7)), stout=(I0&16384)!=0?0.:folk?smoothstep(.55,.95,fract(sd*17.3)):.35*smoothstep(.6,.95,fract(sd*17.3));
-  float v4=fract(sd*3.77+.13),v5=fract(sd*9.41+.37); int b4=int(v4*8.),b5=int(v5*8.); bool gone=(O>10&&O<40&&O-10!=I)||(O>=64&&O<128&&(b4<((O-64)>>3)||b4>((O-64)&7)))||(O>=128&&(b5<((O-128)>>3)||b5>((O-128)&7)))||(O==1&&v1<.5)||(O==2&&v1>=.5)||(O==3&&v2<.5)||(O==4&&v2>=.5)||(O==5&&v3<.5)||(O==6&&v3>=.5)||(O==7&&old<.5)||(O==8&&old>=.5)||(L==10&&(FL&1)!=0)||(L==11&&(FL&2)!=0)||(L==13&&(FL&4)!=0);
+#ifdef REEL
+${FETCH}
+#endif
+void main(){
+#ifdef REEL
+  fetch();
+#endif
+  vec3 p=position,n=normal; int L=int(aux.x+.5),R=int(aux.y+.5),O=int(aux.z+.5),I0=int(iT.w+.5),FL=I0&15,I=(I0>>4)&31; float sd=iB.y,v1=fract(sd*7.31),v2=fract(sd*13.7),v3=fract(sd*5.17); bool folk=(I0&4096)!=0; float old=(I0&16384)!=0?0.:folk?smoothstep(.76,.90,fract(sd*29.7)):.35*smoothstep(.80,.95,fract(sd*29.7)), stout=(I0&16384)!=0?0.:folk?smoothstep(.55,.95,fract(sd*17.3)):.35*smoothstep(.6,.95,fract(sd*17.3));
+  float v4=fract(sd*3.77+.13),v5=fract(sd*9.41+.37); int b4=int(v4*8.),b5=int(v5*8.); bool gone=(O>10&&O<40&&O-10!=I)||(O>=64&&O<128&&(b4<((O-64)>>3)||b4>((O-64)&7)))||(O>=128&&(b5<((O-128)>>3)||b5>((O-128)&7)))||(O==40&&!(I==2||I==3||I==7||I==9))||(O==1&&v1<.5)||(O==2&&v1>=.5)||(O==3&&v2<.5)||(O==4&&v2>=.5)||(O==5&&v3<.5)||(O==6&&v3>=.5)||(O==7&&old<.5)||(O==8&&old>=.5)||(L==10&&(FL&1)!=0)||(L==11&&(FL&2)!=0)||(L==13&&(FL&4)!=0);
   if(gone){ gl_Position=vec4(2.,2.,2.,0.); return; }
   vH=vec4(p,0.); vUv=uv; vec3 C=cm.rgb*cm.rgb; float M=floor(cm.a*255.+.5); vF=vec4(M,sd,-1.,float((I0>>9)&3)); vG=vec3(0.); vK=vec3(aux.w/255.,old,0.);
 #ifndef DEPTH
@@ -70,7 +344,7 @@ void main(){ vec3 p=position,n=normal; int L=int(aux.x+.5),R=int(aux.y+.5),O=int
   if(iG.x!=0.){ vec3 z=vec3(0.); ry(p,n,z,-iG.y); rx(p,n,vec3(0.,.02,0.),iG.x); ry(p,n,z,iG.y); p.y+=.062*abs(sin(iG.x)); }
   ry(p,n,vec3(0.),iA.w); p+=iA.xyz; vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; vN=n; vK.z=wt.x; gl_Position=projectionMatrix*viewMatrix*w; }`;
 
-const FS=`${DECL}
+const FS = `${DECL}
 #ifdef DEPTH
 void main(){}
 #else
@@ -91,6 +365,7 @@ void main(){ vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; vec3 a=vC,em=vec3(0
   else if(m==2||m==10){ vec4 s=texture(uFab,vec3(vUv*vec2(m==2?5.:7.,m==2?4.:7.),m==2?6.:7.)); if(near>.01) N=bendN(N,s.rg*2.-1.,vUv,near*.75); a*=mix(1.,s.b*1.12,.35+.45*near); if(m==2){ float st=texture(uNa,vec2(vUv.x*19.+sd*3.,vUv.y*1.1)).r,lk=texture(uNa,vec2(vUv.x*5.3+sd*5.,vUv.y*.6)).r; a*=mix(1.,.45+1.15*st,.75*near)*(.72+.56*lk); a=mix(a,a*vec3(1.35,1.12,.85),smoothstep(.55,.8,lk)*.5); } gloss=m==2?.03:.03; wrap=.25; sheen=.35; }
   else if(m==14){ vec4 p=texture(uPaint,vec3(vUv*.5,1.)); a*=mix(1.,p.b*2.,.8); if(near>.01) N=bendN(N,p.rg*2.-1.,vUv,near*.6); trans=.15; }
   else if(m==1||m==12){ vec4 p=texture(uPaint,vec3(vUv/pTile[m],float(m-1))); a*=mix(1.,p.b*2.,.8); if(near>.01) N=bendN(N,p.rg*2.-1.,vUv,near*.7); gloss=.10; }
+  else if(m==7) em+=a*(.55+1.6*uNight); // the light on the clothes of the last ages
   else if(m>=3){ // cloth and leather
     float st=vUv.x<0.?0.:floor(vUv.x/32.); vec2 u=vec2(vUv.x-st*32.,vUv.y); if(near>.01||st>.5){ vec4 w=texture(uFab,vec3(u*(m==5?15.:m==3?16.:12.),m==5?4.:0.)); a*=mix(1.,w.b,.75); if(near>.01) N=bendN(N,w.rg*2.-1.,u,near*(m==5?.30:.28));
       if(st>.5){ vec2 q=st<1.5?u*vec2(2.6,1.15)+vec2(sd*7.,sd*3.):u*vec2(3.1,3.9)+sd*5.; q.x+=st<1.5?.05*sin(uTime*1.6+sd*40.+vH.y*7.)*vH.w*2.:0.; vec4 f=texture(uFab,vec3(q,st)); float k=(st<1.5?.46+.54*smoothstep(.50,.22,vH.y)+.45*exp(-pow((vH.y-.515)/.035,2.)):.45+min(vH.w,1.))*(m==5?.5:m==4?.45:1.); float fk=1.-smoothstep(20.,60.,D)*.6; a*=mix(1.,.50+f.b*.76,clamp(k,0.,1.)*.80*fk); N=bendN(N,f.rg*2.-1.,q,k*.85*fk); } }
@@ -107,5 +382,32 @@ void main(){ vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; vec3 a=vC,em=vec3(0
   if(tm>.5){ float lum=.30+.55*dot(uSkyA+uSunC*.35,vec3(.33)); c+=(tm>1.5?vec3(1.25,.20,.06):vec3(.95,.92,.78))*rm*lum*(.10+1.0*fr); c+=a*(tm>1.5?vec3(.9,.25,.12):vec3(.55,.7,1.))*uNight*(.25+.75*fr); }
   o=vec4(c,1.); }
 #endif`;
-let M0=null;
-export function folkMat() { if (M0) return M0; U.uFab={ value:fabric() }; const uniforms={ ...U, uMark:{ value:signAtlas() } }, mk=d=>new THREE.ShaderMaterial({ glslVersion:THREE.GLSL3, uniforms, defines:{ MAN:1, FOLK:1, ...d }, vertexShader:VS, fragmentShader:FS }); const m=mk({}); m.depth=mk({ DEPTH:1 }); m.depth.colorWrite=false; return M0=m; }
+let M0 = null;
+export function folkMat() {
+  if (M0) return M0;
+  U.uFab = { value: fabric() };
+  const uniforms = { ...U, uMark: { value: signAtlas() } },
+    mk = (d) =>
+      new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms, defines: { MAN: 1, FOLK: 1, ...d }, vertexShader: VS, fragmentShader: FS });
+  const m = mk({});
+  m.depth = mk({ DEPTH: 1 });
+  m.depth.colorWrite = false;
+  return (M0 = m);
+}
+// the same people for a crowd that is driven by the reel. own = {uMix, uEyeT, uReel}
+export function crowdFolkMat(own) {
+  folkMat();
+  const uniforms = { ...U, uMark: { value: signAtlas() }, ...own },
+    mk = (d) =>
+      new THREE.ShaderMaterial({
+        glslVersion: THREE.GLSL3,
+        uniforms,
+        defines: { MAN: 1, FOLK: 1, REEL: 1, ...d },
+        vertexShader: VS,
+        fragmentShader: FS,
+      });
+  const m = mk({});
+  m.depth = mk({ DEPTH: 1 });
+  m.depth.colorWrite = false;
+  return m;
+}

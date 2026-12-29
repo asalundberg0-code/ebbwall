@@ -1,5 +1,5 @@
 // Everything the screens of the people look like. Put into the page once, so that page.html stays as it is.
-const CSS=`
+const CSS = `
 .fpic { position:relative; display:block; flex:none; background:#3a2514; border-radius:1px; } .fpic canvas { position:absolute; left:0; top:0; } .fpic.wait { background:linear-gradient(135deg,#5b4128,#2c1b0d); }
 button.face { position:relative; display:flex; flex-direction:column; align-items:center; gap:3px; padding:0; border:0; background:none; color:inherit; font:700 15px/1.12 Palatino,serif; cursor:pointer; outline:none; text-align:center; } button.face .fpic { box-shadow:0 2px 5px rgba(0,0,0,.45); transition:transform .12s; } button.face:not(:disabled):hover .fpic { transform:translateY(-2px); filter:brightness(1.12); } button.face:disabled { cursor:default; } button.face i { font-weight:400; font-size:14px; }
 button.face.on .fpic { box-shadow:0 0 0 3px #ffdf94,0 0 14px 3px rgba(255,200,100,.65); } .sheet button.face.on .fpic { box-shadow:0 0 0 3px #a8321c; }
@@ -46,4 +46,11 @@ input.name { font:700 18px/1.2 Palatino,serif; color:var(--ink); background:#fbf
 @media (max-height:840px) { .letter .words { font-size:18.5px; } .letter { padding:18px 30px 20px; gap:10px; } .veil .housepage { height:calc(100vh - 20px); } .onep { grid-template-columns:240px minmax(0,1fr) 326px; } .post { min-height:47px; } }
 @media (max-width:1350px) { .fam { grid-template-columns:minmax(0,1fr) 352px; } }
 `;
-let on=false; export function dress() { if (on||typeof document==='undefined') return; on=true; const s=document.createElement('style'); s.textContent=CSS; document.head.append(s); }
+let on = false;
+export function dress() {
+  if (on || typeof document === 'undefined') return;
+  on = true;
+  const s = document.createElement('style');
+  s.textContent = CSS;
+  document.head.append(s);
+}
